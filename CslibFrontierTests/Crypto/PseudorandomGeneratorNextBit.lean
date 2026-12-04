@@ -318,6 +318,13 @@ theorem nextBitUnpredictableRandomIndex_id : NextBitUnpredictableRandomIndex id 
 /-- Yet `id` is not a `PseudorandomGenerator`, isolating the strict-stretch requirement. -/
 example : ¬ PseudorandomGenerator id id := fun h => absurd (h.stretch 0) (Nat.lt_irrefl _)
 
+/-- `id` is computationally indistinguishable from uniform without stretch, so
+`NextBitUnpredictableRandomIndex.indistinguishable` needs neither stretch nor an efficient
+generator. -/
+example : ComputationallyIndistinguishable (generatorEnsemble id)
+    (fun n => BitString.uniformList (id n)) :=
+  nextBitUnpredictableRandomIndex_id.indistinguishable .id' fun _ => rfl
+
 /-! ### 5. Positive client from a one-way function -/
 
 /-- Any uniform one-way function supplies a generator satisfying both asymptotic next-bit
