@@ -48,6 +48,9 @@ Internal oracle-PPT, subroutine-certificate, and growth/cost-bound submodules (`
 * `Cslib.Crypto.Protocols.UC.authGMWSubFamilyWord_isPPT`: uniform strict-PPT certificate
   (`Protocol.IsPPT`) for every subroutine session `j : Fin (pairCount n + 1)` of
   `authGMWSubFamilyWord n cap`.
+* `Cslib.Crypto.Protocols.UC.authGMWHybridWordCert`,
+  `Cslib.Crypto.Protocols.UC.authGMWHybridWordCert_growth_replyBound`: uniform strict-PPT
+  certificate for `authGMWHybridWord n cap` and reply-bound independence of its growth function.
 * `Cslib.Crypto.Protocols.UC.authGMWHybridWord_isPPT`: uniform strict-PPT certificate
   (`HetMultiHybridProtocol.IsPPT`) for `authGMWHybridWord n cap` over
   `(authGMWPartyPort n, authGMWNetPort n, authGMWSubPartyPort n)`.
@@ -94,9 +97,13 @@ open Turing.MultiTapeTM Cslib.Probability AuthGMWWordState
 
 /-! ### Strict-PPT certificate for `authGMWHybridWord` -/
 
-private noncomputable def authGMWHybridWordCert (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
+/-- Uniform strict-PPT `PPTCertificate` for `authGMWHybridWord n cap` from
+`hetMultiPartyInterface (authGMWSubPartyPort n)` to
+`WordInterface.protocol (authGMWPartyPort n) (authGMWNetPort n)`. -/
+noncomputable def authGMWHybridWordCert (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
-    PPTCertificate (authGMWHybridWord n cap) (subIface n)
+    PPTCertificate (authGMWHybridWord n cap)
+      (hetMultiPartyInterface (authGMWSubPartyPort n))
       (WordInterface.protocol (authGMWPartyPort n) (authGMWNetPort n)) :=
   .ofDecoder (hybridStateDecoder n) (authGMWPartyPort n) (authGMWNetPort n) {}
     (fun κ C => (authGMWHybridWord n cap κ C).handle)
@@ -107,6 +114,13 @@ private noncomputable def authGMWHybridWordCert (n : ℕ) [NeZero n] {cap : ℕ 
     (oppt_netHandleWord n hcap) (fun κ q st => length_partyStep_hybrid_le (cap κ) q st)
     (fun p q st y hy =>
       length_netHandleWord_le p.secParam (cap p.secParam) p.replyBound p.corrupted q st y hy)
+
+/-- `authGMWHybridWordCert` state growth is independent of `PPTParam.replyBound`. -/
+theorem authGMWHybridWordCert_growth_replyBound (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) (p : PPTParam n) (b : ℕ) (w : List Bool) :
+    (authGMWHybridWordCert n hcap).growth ⟨p.secParam, b, p.corrupted⟩ w ≤
+      (authGMWHybridWordCert n hcap).growth p w :=
+  le_rfl
 
 /-! ### Composed request-cost budget and public theorems -/
 
