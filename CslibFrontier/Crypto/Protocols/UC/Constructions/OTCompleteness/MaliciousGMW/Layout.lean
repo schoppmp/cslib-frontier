@@ -111,6 +111,10 @@ theorem gmwCapVal_pos (n wIn wOut : ℕ)
 theorem gmwInputWire_eq (n wIn : ℕ) (owner : Fin n) (k : Fin wIn) :
     gmwInputWire n wIn owner k = (finProdFinEquiv (owner, k)).val := by rfl
 
+/-- `gmwZeroBarrier` equals `2 * (n * wIn) + 1`. -/
+theorem gmwZeroBarrier_eq (n wIn : ℕ) :
+    gmwZeroBarrier n wIn = 2 * (n * wIn) + 1 := by rfl
+
 /-- `gmwOutWire` lies in `[gmwOutBase, gmwCapVal)`. -/
 theorem gmwOutWire_bounds (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (r : Fin n) (j : Fin wOut) :
@@ -183,6 +187,44 @@ theorem gmwPartyOpenWires_eq (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (r : Fin n) :
     gmwPartyOpenWires n wIn wOut C r =
       gmwZeroBarrier n wIn :: (List.finRange wOut).map (gmwOutWire n wIn wOut C r) := by rfl
+
+/-- Explicit four-section expansion of `gmwWireSpec` (input wires, input-completeness barrier,
+per-gate entries, and masked output wires) using closed-form wire IDs, keeping the internal
+wire-numbering helpers private. -/
+theorem gmwWireSpec_eq (n wIn wOut : ℕ)
+    (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
+    let wireId : Wire (n * wIn) C.size → ℕ := fun
+      | .input u => u.val
+      | .gate k => 2 * (n * wIn) + 2 + 3 * k.val + 2
+    gmwWireSpec n wIn wOut C =
+      ((List.finRange (n * wIn)).map fun u =>
+        (u.val, AuthGMWWireOp.input (finProdFinEquiv.symm u).1)) ++
+      ((n * wIn, AuthGMWWireOp.gate (.const false)) ::
+        (List.finRange (n * wIn)).map (fun t =>
+          (n * wIn + (t.val + 1), .gate (.xor (n * wIn + t.val) t.val))) ++
+        [(gmwZeroBarrier n wIn, .gate (.xor (n * wIn + n * wIn) (n * wIn + n * wIn)))]) ++
+      ((List.finRange C.size).flatMap fun k =>
+        let base := 2 * (n * wIn) + 2 + 3 * k.val
+        match C.program.lines k with
+        | ⟨.const b, _⟩ => [(base + 2, .gate (.const b))]
+        | ⟨.not, ws⟩ => [(base + 2, .gate (.not (wireId (ws 0))))]
+        | ⟨.and, ws⟩ => [(base + 2, .gate (.and (wireId (ws 0)) (wireId (ws 1))))]
+        | ⟨.or, ws⟩ =>
+          [(base, .gate (.xor (wireId (ws 0)) (wireId (ws 1)))),
+           (base + 1, .gate (.and (wireId (ws 0)) (wireId (ws 1)))),
+           (base + 2, .gate (.xor base (base + 1)))]) ++
+      ((List.finRange (n * wOut)).map fun u =>
+        (gmwOutBase n wIn C + u.val,
+          AuthGMWWireOp.gate (.xor (wireId (C.outputs u)) (gmwZeroBarrier n wIn)))) := by
+  intro wireId
+  have hw : ∀ w : Wire (n * wIn) C.size, gmwWireId n wIn C.size w = wireId w := fun w => by
+    cases w <;> rfl
+  simp only [gmwWireSpec, gmwInSpec, gmwBarSpec, gmwGateSpec, gmwOutSpec, gmwBarrier,
+    Nat.add_zero, hw]
+  congr 2
+  refine List.flatMap_congr fun k _ => ?_
+  rcases C.program.lines k with ⟨op, ws⟩
+  cases op <;> simp [gmwLinePairs, gmwGateAux1, gmwGateAux2, gmwGateOut, gmwGateBase, hw]
 
 /-- Membership characterization for `gmwPartyOpenWires`. -/
 theorem mem_gmwPartyOpenWires_iff {n wIn wOut : ℕ}
