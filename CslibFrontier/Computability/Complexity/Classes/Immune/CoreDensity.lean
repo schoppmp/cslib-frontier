@@ -404,7 +404,9 @@ section CoreDensityGeneral
 
 variable {α : Type} {enc : α ↪ List Bool} {A : Set α}
 
-private theorem finite_setOf_length_le (S : Set α) (m : ℕ) :
+/-- For any injective binary encoding, every set has finitely many members of bounded encoded
+length. -/
+theorem finite_setOf_length_le {α : Type*} {enc : α ↪ List Bool} (S : Set α) (m : ℕ) :
     {a ∈ S | (enc a).length ≤ m}.Finite :=
   ((BitString.shortWords m).finite_toSet.preimage enc.injective.injOn).subset
     fun _ ha => Finset.mem_coe.mpr (BitString.mem_shortWords.mpr ha.2)
