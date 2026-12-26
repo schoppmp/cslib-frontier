@@ -41,6 +41,9 @@ lifts to an `n`-party dummy simulator with the same call budget and exact execut
 * `Cslib.Crypto.Protocols.UC.Protocol.embedPair`: lift a two-party `Protocol` onto `(p0, p1)`.
 * `Cslib.Crypto.Protocols.UC.IdealFunctionality.embedPair`: lift a two-party `IdealFunctionality`
   onto `(p0, p1)`.
+* `Cslib.Crypto.Protocols.UC.embedRoutedNetQ`, `Cslib.Crypto.Protocols.UC.liftRoutedProgram`,
+  `Cslib.Crypto.Protocols.UC.restrictQuery`: routed network query embedding, program lifting, and
+  execution-query restriction helpers for `embedPair`.
 
 ## Main results
 
@@ -56,6 +59,9 @@ lifts to an `n`-party dummy simulator with the same call budget and exact execut
   `i ≠ p1`) return `pure none` without modifying state.
 * `Cslib.Crypto.Protocols.UC.Protocol.PolyBounded.embedPair`,
   `Cslib.Crypto.Protocols.UC.IdealFunctionality.embedPair_polyBounded`: exact budget preservation.
+* `Cslib.Crypto.Protocols.UC.corruptRouter_embedPair_handle_eq`,
+  `Cslib.Crypto.Protocols.UC.runFrom_corruptRouter_embedPair_liftRouted`: single-step and
+  lifted-program `corruptRouter` intertwining laws across `Protocol.embedPair`.
 * `Cslib.Crypto.Protocols.UC.EmulatesDummyWithin.embedPair`,
   `Cslib.Crypto.Protocols.UC.EmulatesWithin.embedPair`,
   `Cslib.Crypto.Protocols.UC.RealizesWithin.embedPair`,
@@ -385,11 +391,15 @@ section LiftProof
 
 variable {n : ℕ} {In Out NQ NR NQ₁ NR₁ NQ₂ NR₂ : Type} (p0 p1 : Fin n) (hne : p0 ≠ p1)
 
-private def embedRoutedNetQ : RoutedNetQ 2 In NQ → RoutedNetQ n In NQ
+/-- Embed a two-party routed network query into an `n`-party routed network query via `pairEmb`,
+leaving non-party network queries unchanged. -/
+@[expose] def embedRoutedNetQ : RoutedNetQ 2 In NQ → RoutedNetQ n In NQ
   | .inl (j, x) => .inl (pairEmb p0 p1 hne j, x)
   | .inr q => .inr q
 
-private def liftRoutedProgram {α : Type}
+/-- Lift a two-party routed network program to an `n`-party routed network program by translating
+each external query via `embedRoutedNetQ` and keeping private randomness unchanged. -/
+@[expose] def liftRoutedProgram {α : Type}
     (prog : ProbOracleComp (netSpec (RoutedNetQ 2 In NQ) (RoutedNetR Out NR)) α) :
     ProbOracleComp (netSpec (RoutedNetQ n In NQ) (RoutedNetR Out NR)) α :=
   OracleComp.interpret
@@ -415,7 +425,9 @@ private def embedDummySim
           | none => pure (.inl none, s)
         | .inr q => fun s => liftRoutedProgram p0 p1 hne ((S.handle (.inr q)).run s) }
 
-private def restrictQuery :
+/-- Restrict an `n`-party execution query to the embedded two-party pair `(p0, p1)`, answering
+queries addressed to parties outside `{p0, p1}` with inert `none`. -/
+@[expose] def restrictQuery :
     (q : (Fin n × In) ⊕ RoutedNetQ n In NQ) →
       ProbOracleComp (execSpec 2 In Out (RoutedNetQ 2 In NQ) (RoutedNetR Out NR))
         (execSpec n In Out (RoutedNetQ n In NQ) (RoutedNetR Out NR) q)
@@ -520,7 +532,10 @@ private theorem run_eq_restrict {S : Type} (init : ProbComp S)
   uc_norm at h
   exact h
 
-private theorem corruptRouter_embedPair_handle_eq
+/-- Handling any execution query in `corruptRouter C (π.embedPair p0 p1 hne κ C)` agrees with
+running its `restrictQuery` translation against `corruptRouter (pairCorrupt p0 p1 hne C) (π κ _)`.
+-/
+theorem corruptRouter_embedPair_handle_eq
     (π : Protocol 2 In Out NQ NR) (κ : ℕ) (C : Finset (Fin n))
     (q : (Fin n × In) ⊕ RoutedNetQ n In NQ)
     (s : (π κ (pairCorrupt p0 p1 hne C)).State) :
@@ -567,7 +582,10 @@ private theorem exec_embedPair_dummy (π : Protocol 2 In Out NQ NR) (C : Finset 
     (corruptRouter (pairCorrupt p0 p1 hne C) (π κ (pairCorrupt p0 p1 hne C))).handle
     (corruptRouter_embedPair_handle_eq p0 p1 hne π κ C) Z κ z
 
-private theorem runFrom_corruptRouter_embedPair_liftRouted {α : Type}
+/-- Running a `liftRoutedProgram`-translated network program against
+`corruptRouter C (φ.embedPair p0 p1 hne κ C)` agrees with running the original program against
+`corruptRouter (pairCorrupt p0 p1 hne C) (φ κ _)`. -/
+theorem runFrom_corruptRouter_embedPair_liftRouted {α : Type}
     (φ : Protocol 2 In Out NQ NR) (κ : ℕ) (C : Finset (Fin n))
     (prog : ProbOracleComp (netSpec (RoutedNetQ 2 In NQ) (RoutedNetR Out NR)) α)
     (s : (φ κ (pairCorrupt p0 p1 hne C)).State) :
