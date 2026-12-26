@@ -1850,8 +1850,6 @@ private example :
     let cap := gmwCircuitFamilyCap 2 w w bitwiseAndOrFamily
     ComputableInPolyTime w encUnary encUnary ∧
     ComputableInPolyTime w encUnary encNat ∧
-    ComputableInPolyTime (fun κ => (bitwiseAndOrFamily κ).size) encUnary encUnary ∧
-    ComputableInPolyTime (fun κ => (bitwiseAndOrFamily κ).size) encUnary encNat ∧
     ComputableInPolyTime cap encUnary encUnary ∧
     ComputableInPolyTime cap encUnary encNat ∧
     ComputableInPolyTime (gmwCircuitFamilyCap 2 w (fun _ => 1) bitwiseAndLastFamily)
@@ -1875,7 +1873,7 @@ private example :
     (gmwCircuitFamilyRealNetPort 2).replyDecoder.decode
       ((gmwCircuitFamilyRealNetPort 2).reply (.inl (some (.output [true, false])))) =
         .inl (some (.output [true, false])) ∧
-    ((gmwCircuitFamilyComposeNetPort 2).reply (.inl ())).length ≤ 19 ∧
+    ((gmwAuthComposeNetPort 2).reply (.inl ())).length ≤ 19 ∧
     ((gmwCircuitFamilyRealNetPort 2).reply (.inl (some (.output [true, false])))).length ≤ 20 := by
   have hw : ComputableInPolyTime (fun κ : ℕ => κ + 1) encUnary encUnary :=
     ComputableInPolyTime.unary_add' .id' (.const 1)
@@ -1883,8 +1881,6 @@ private example :
   have hcapU := computableInPolyTime_gmwCircuitFamilyCap_unary 2 hw hC
   refine ⟨computable_wOut_of_code 2 hC,
     computableInPolyTime_gmwCircuitFamily_wOut 2 hC,
-    computableInPolyTime_gmwCircuitFamily_size_unary hC,
-    computableInPolyTime_gmwCircuitFamily_size hC,
     hcapU,
     computableInPolyTime_gmwCircuitFamilyCap 2 hw hC,
     computableInPolyTime_gmwCircuitFamilyCap 2 hw computable_bitwiseAndLastFamily_code,
@@ -1895,7 +1891,7 @@ private example :
     DenseAuthState.computableInPolyTime_normalizeCap 2 (hcapU.comp (.fst _ _)) (.snd _ _),
     (gmwCircuitFamilyRealNetPort 2).queryDecoder.decode_enc _,
     (gmwCircuitFamilyRealNetPort 2).replyDecoder.decode_enc _,
-    length_gmwCircuitFamilyComposeNetPort_reply_le 2 (.inl ()),
+    length_gmwAuthComposeNetPort_reply_le 2 (.inl ()),
     length_gmwCircuitFamilyRealNetPort_reply_le 2 (.inl (some (.output [true, false]))) (B := 2)
       fun v hv => by
         cases hv
@@ -1938,8 +1934,9 @@ private example :
 /-- Concrete `DenseAuthState` normalization (negative invalid witness: oversized `wires`, empty
 `inputVal`, out-of-bounds `.gate (.not 99)` dropped while `.gate (.not 1)` is kept), decoder
 round-trips at `n = 0` and `n = 2`, exact `M = 0` bound sharpness (`9` bits), and a multi-step
-commit/gate/deliver/open/selective-abort trace plus `syncHonest` agreement on
-`bitwiseAndOrFamily 0`. -/
+commit/gate/deliver/open/selective-abort trace (repeated `.openTo` and `.deliverOpen` leave the
+state unchanged) plus `syncHonest` agreement on `bitwiseAndOrFamily 0` and its behavior on a
+malformed specification (first duplicate entry wins, out-of-bounds operand and wire ID dropped). -/
 private example :
     let bad : DenseAuthState 2 :=
       { wires := [some true, none, none, some false]
@@ -1966,6 +1963,9 @@ private example :
       (.gate 9 (.const false))).2
     let synced := pre.syncHonest 14 1
       (gmwCodeWireSpec 2 1 c0) (gmwCodePartyOpenWires 2 1 c0) {1} (fun _ => true)
+    let malformed := s13.syncHonest 3 1
+      [(0, .gate (.const true)), (0, .gate (.const false)), (1, .gate (.not 99)),
+        (7, .gate (.const true))] (fun _ => [2, 2, 9]) {1} (fun _ => true)
     ¬ bad.Valid 3 ∧
     norm.Valid 3 ∧
     norm.wires = [some true, none, none] ∧
@@ -1979,6 +1979,11 @@ private example :
       DenseAuthState.empty 2 false ∧
     (s13.stepInput 3 0 (.queryOpen 2)).1 = some (.opened true) ∧
     (s13.stepInput 3 1 (.queryOpen 2)).1 = some .aborted ∧
+    (s11.stepInput 3 1 (.openTo 2 0)).2 = s11 ∧
+    (s12.stepBackdoor 3 (.deliverOpen 2 0)).2 = s12 ∧
+    malformed.wireCmd.map (· 0) = [some (.gate (.const true)), none, none] ∧
+    malformed.wireCmd.map (· 1) = s13.wireCmd.map (· 1) ∧
+    malformed.openVote.map (· 1 0) = [false, false, true] ∧
     ((DenseAuthState.empty 3 false : DenseAuthState 2).stepBackdoor 3 .abort).2.aborted = false ∧
     synced.inputVal.getD 0 (fun _ => none) 0 = some false ∧
     synced.inputVal.getD 1 (fun _ => none) 0 = none ∧
@@ -1996,7 +2001,7 @@ private example :
     by decide,
     (denseAuthStateDecoder 2).decode_enc _,
     (denseAuthStateDecoder 0).decode_enc _,
-    by decide, by decide, by decide,
+    by decide, by decide, rfl, rfl, by decide, by decide, by decide, by decide,
     by decide, by decide, by decide, by decide, by decide, by decide,
     by
       have hcap : gmwCapVal 2 1 1 (bitwiseAndOrFamily 0) = 14 :=

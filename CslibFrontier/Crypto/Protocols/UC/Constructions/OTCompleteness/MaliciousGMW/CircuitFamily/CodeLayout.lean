@@ -54,14 +54,11 @@ depending on `Fin` wire or circuit types.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.GMWCircuitFamilyComposeNetQ`,
-  `Cslib.Crypto.Protocols.UC.GMWCircuitFamilyComposeNetR`,
-  `Cslib.Crypto.Protocols.UC.GMWCircuitFamilyRealQ`,
+* `Cslib.Crypto.Protocols.UC.GMWCircuitFamilyRealQ`,
   `Cslib.Crypto.Protocols.UC.GMWCircuitFamilyRealR`,
-  `Cslib.Crypto.Protocols.UC.gmwCircuitFamilyComposeNetPort`,
-  `Cslib.Crypto.Protocols.UC.gmwCircuitFamilyRealNetPort`: `κ`-independent composed and routed
-  real-network message types and binary word ports reusing `sfeFamilyPartyPort` and
-  `authGMWIdealNetPort`.
+  `Cslib.Crypto.Protocols.UC.gmwCircuitFamilyRealNetPort`: `κ`-independent routed real-network
+  message types and binary word port reusing `sfeFamilyPartyPort` and the circuit-independent
+  `gmwAuthComposeNetPort` of `MaliciousGMW.Ports`.
 * `Cslib.Crypto.Protocols.UC.encGMWWireSpec`: framed binary encoding of
   `List (ℕ × AuthGMWWireOp n)`.
 * `Cslib.Crypto.Protocols.UC.gmwCodeOutBase`, `Cslib.Crypto.Protocols.UC.gmwCodeCap`,
@@ -71,17 +68,14 @@ depending on `Fin` wire or circuit types.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.length_gmwCircuitFamilyComposeNetPort_reply_le`,
-  `Cslib.Crypto.Protocols.UC.length_gmwCircuitFamilyRealNetPort_reply_le`: encoded reply-length
-  bounds for the composed and routed real-network word ports.
+* `Cslib.Crypto.Protocols.UC.length_gmwCircuitFamilyRealNetPort_reply_le`: encoded reply-length
+  bound for the routed real-network word port.
 * `Cslib.Crypto.Protocols.UC.gmwCodeOutBase_eq_gmwOutBase`,
   `Cslib.Crypto.Protocols.UC.gmwCodeCap_eq_gmwCapVal`,
   `Cslib.Crypto.Protocols.UC.gmwCircuitFamilyCap_eq_code`,
   `Cslib.Crypto.Protocols.UC.gmwCodeWireSpec_eq_gmwWireSpec`,
   `Cslib.Crypto.Protocols.UC.gmwCodePartyOpenWires_eq_gmwPartyOpenWires`,
-  `Cslib.Crypto.Protocols.UC.gmwCodeSpecOp_eq_gmwSpecOp`,
-  `Cslib.Crypto.Protocols.UC.length_gmwCodePartyOpenWires`: exact agreement with the typed layout
-  and opening-list length.
+  `Cslib.Crypto.Protocols.UC.gmwCodeSpecOp_eq_gmwSpecOp`: exact agreement with the typed layout.
 * `Cslib.Crypto.Protocols.UC.computableInPolyTime_gmwCodeOutBase`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_gmwCodeCap`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_gmwCodeWireSpec`,
@@ -89,15 +83,13 @@ depending on `Fin` wire or circuit types.
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_gmwCodeSpecOp`: compositional polynomial-time
   certificates for the raw-code compilers.
 * `Cslib.Crypto.Protocols.UC.computableInPolyTime_gmwCircuitFamily_wOut`,
-  `Cslib.Crypto.Protocols.UC.computableInPolyTime_gmwCircuitFamily_size_unary`,
-  `Cslib.Crypto.Protocols.UC.computableInPolyTime_gmwCircuitFamily_size`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_gmwCircuitFamilyCap_unary`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_gmwCircuitFamilyCap`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_gmwCircuitFamily_wireSpec`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_gmwCircuitFamily_partyOpenWires`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_gmwCircuitFamily_specOp`: uniform circuit-family
   polynomial-time certificates (binary for output width, paired with `computable_wOut_of_code` for
-  unary; both unary and binary for gate count and capacity).
+  unary; both unary and binary for capacity).
 
 ## References
 
@@ -118,47 +110,19 @@ open Cslib.Complexity (CircuitCode)
 
 /-! ### `κ`-independent binary word ports -/
 
-/-- Unrouted network query type of a circuit-family GMW hybrid protocol composed with
-`fAuthGMWWord` (trivial `Unit` outer channel plus the routed `fAuthGMW` network). -/
-abbrev GMWCircuitFamilyComposeNetQ (n : ℕ) : Type :=
-  Unit ⊕ RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n)
-
-/-- Unrouted network reply type of a circuit-family GMW hybrid protocol composed with
-`fAuthGMWWord`. -/
-abbrev GMWCircuitFamilyComposeNetR (n : ℕ) : Type :=
-  Unit ⊕ RoutedNetR AuthGMWOutput (AuthGMWBackR n)
-
 /-- Routed real-network query type for circuit-family malicious GMW over `List Bool` SFE inputs. -/
 abbrev GMWCircuitFamilyRealQ (n : ℕ) : Type :=
-  RoutedNetQ n (SFEInput (List Bool)) (GMWCircuitFamilyComposeNetQ n)
+  RoutedNetQ n (SFEInput (List Bool)) (GMWAuthComposeNetQ n)
 
 /-- Routed real-network reply type for circuit-family malicious GMW over `List Bool` SFE outputs. -/
 abbrev GMWCircuitFamilyRealR (n : ℕ) : Type :=
-  RoutedNetR (SFEOutput (List Bool)) (GMWCircuitFamilyComposeNetR n)
-
-/-- Total binary word port for the composed network channel `GMWCircuitFamilyComposeNetQ n` /
-`GMWCircuitFamilyComposeNetR n` (`[NeZero n]`), tagging `Unit` (empty word) against
-`authGMWIdealNetPort n` via `WordPort.sum`. -/
-abbrev gmwCircuitFamilyComposeNetPort (n : ℕ) [NeZero n] :
-    WordPort (GMWCircuitFamilyComposeNetQ n) (GMWCircuitFamilyComposeNetR n) :=
-  WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit) (authGMWIdealNetPort n)
+  RoutedNetR (SFEOutput (List Bool)) (GMWAuthComposeNetR n)
 
 /-- Total binary routed real-network word port for circuit-family malicious GMW (`[NeZero n]`),
-combining `sfeFamilyPartyPort n` with `gmwCircuitFamilyComposeNetPort n` via `WordPort.sum`. -/
+combining `sfeFamilyPartyPort n` with `gmwAuthComposeNetPort n` via `WordPort.sum`. -/
 abbrev gmwCircuitFamilyRealNetPort (n : ℕ) [NeZero n] :
     WordPort (GMWCircuitFamilyRealQ n) (GMWCircuitFamilyRealR n) :=
-  WordPort.sum (sfeFamilyPartyPort n) (gmwCircuitFamilyComposeNetPort n)
-
-/-- Every reply of `gmwCircuitFamilyComposeNetPort n` encodes in at most `3 * n + 13` bits,
-independently of `κ` and the circuit capacity. -/
-theorem length_gmwCircuitFamilyComposeNetPort_reply_le (n : ℕ) [NeZero n]
-    (r : GMWCircuitFamilyComposeNetR n) :
-    ((gmwCircuitFamilyComposeNetPort n).reply r).length ≤ 3 * n + 13 := by
-  rcases r with ⟨⟩ | rSub
-  · simp [gmwCircuitFamilyComposeNetPort, WordPort.sum, WordPort.ofDecoder]
-  · have h := length_authGMWIdealNetPort_reply_le n rSub
-    dsimp only [authGMWDummyReplyBound, authGMWBackReplyBound] at h
-    enc_len [gmwCircuitFamilyComposeNetPort, WordPort.sum] at h ⊢
+  WordPort.sum (sfeFamilyPartyPort n) (gmwAuthComposeNetPort n)
 
 /-- Any reply of `gmwCircuitFamilyRealNetPort n` whose party-output payload (if any) has length at
 most `B` encodes in at most `max (B + 3) (3 * n + 14)` bits. -/
@@ -173,7 +137,7 @@ theorem length_gmwCircuitFamilyRealNetPort_reply_le (n : ℕ) [NeZero n]
     · have hv := hB v rfl
       enc_len [gmwCircuitFamilyRealNetPort, WordPort.sum] at hP ⊢
     · enc_len [gmwCircuitFamilyRealNetPort, WordPort.sum] at hP ⊢
-  · have hC := length_gmwCircuitFamilyComposeNetPort_reply_le n rC
+  · have hC := length_gmwAuthComposeNetPort_reply_le n rC
     enc_len [gmwCircuitFamilyRealNetPort, WordPort.sum] at hC ⊢
 
 /-- Framed binary encoding of a GMW wire specification `List (ℕ × AuthGMWWireOp n)`: each framed
@@ -205,7 +169,8 @@ width `wIn`, and a raw De Morgan circuit code `code`, matching `gmwWireSpec` on 
 wires are emitted in row-major order `owner.val * wIn + k` (matching `finProdFinEquiv`), followed
 by the `n * wIn + 2` input-completeness barrier wires, `1` entry per `.const`/`.not`/`.and` gate
 and `3` entries per `.or` gate (missing operand entries default to `0`), and masked output wires.
--/
+Gates and outputs are read in one `List.zipIdx` traversal each, so evaluation makes linearly many
+list steps in the code length. -/
 @[expose] def gmwCodeWireSpec (n wIn : ℕ) (code : CircuitCode) :
     List (ℕ × AuthGMWWireOp n) :=
   let mIn := n * wIn
@@ -221,8 +186,7 @@ and `3` entries per `.or` gate (missing operand entries default to `0`), and mas
       (List.range mIn).map (fun t => (mIn + (t + 1), .gate (.xor (mIn + t) t))) ++
       [(zb, .gate (.xor (mIn + mIn) (mIn + mIn)))]
   let gateSpec : List (ℕ × AuthGMWWireOp n) :=
-    (List.range code.1.length).flatMap fun k =>
-      let g := code.1.getD k (.const false, [])
+    code.1.zipIdx.flatMap fun (g, k) =>
       let base := gateBase + 3 * k
       let u₁ := wireId (g.2.getD 0 0)
       let u₂ := wireId (g.2.getD 1 0)
@@ -236,8 +200,7 @@ and `3` entries per `.or` gate (missing operand entries default to `0`), and mas
          (base + 2, .gate (.xor base (base + 1)))]
   let outBase := gmwCodeOutBase n wIn code
   let outSpec : List (ℕ × AuthGMWWireOp n) :=
-    (List.range code.2.length).map fun u =>
-      (outBase + u, .gate (.xor (wireId (code.2.getD u 0)) zb))
+    code.2.zipIdx.map fun (v, u) => (outBase + u, .gate (.xor (wireId v) zb))
   inSpec ++ barSpec ++ gateSpec ++ outSpec
 
 /-- Compile the list of wires opened to party `i` directly from `wIn` and a raw `CircuitCode`: the
@@ -279,6 +242,12 @@ theorem gmwCircuitFamilyCap_eq_code (n : ℕ) (wIn wOut : ℕ → ℕ)
     gmwCircuitFamilyCap n wIn wOut C κ = gmwCodeCap n (wIn κ) (C κ).code :=
   (gmwCodeCap_eq_gmwCapVal n (wIn κ) (wOut κ) (C κ)).symm
 
+private theorem zipIdx_eq_map_range {α : Type} (l : List α) (d : α) :
+    l.zipIdx = (List.range l.length).map fun k => (l.getD k d, k) :=
+  List.ext_getElem (by simp) fun k h _ => by
+    rw [List.length_zipIdx] at h
+    simp [h]
+
 private theorem codeInSpec_eq (n wIn : ℕ) :
     ((List.finRange n).flatMap fun owner =>
       (List.range wIn).map fun k => (owner.val * wIn + k, AuthGMWWireOp.input owner)) =
@@ -306,11 +275,12 @@ theorem gmwCodeWireSpec_eq_gmwWireSpec (n wIn wOut : ℕ)
     (congrArg₂ (· ++ ·) (codeInSpec_eq n wIn) ?_) ?_) ?_
   · rw [← List.map_coe_finRange_eq_range, List.map_map, gmwZeroBarrier_eq]
     rfl
-  · rw [Circuit.length_code_fst, ← List.map_coe_finRange_eq_range, List.flatMap_map]
+  · rw [zipIdx_eq_map_range _ (.const false, []), Circuit.length_code_fst,
+      ← List.map_coe_finRange_eq_range, List.map_map, List.flatMap_map]
     refine List.flatMap_congr fun k _ => ?_
     have hget : C.code.1.getD k.val (.const false, []) = (C.program.lines k).code :=
       Program.getD_code C.program k (.const false, [])
-    rw [hget]
+    simp only [Function.comp_apply, hget]
     rcases C.program.lines k with ⟨op, ws⟩
     cases op with
     | const _ => rfl
@@ -321,9 +291,8 @@ theorem gmwCodeWireSpec_eq_gmwWireSpec (n wIn wOut : ℕ)
         simp [Line.code, List.getD_eq_getElem?_getD, h0, h1, Fin.is_lt]
   · rw [gmwCodeOutBase_eq_gmwOutBase, gmwZeroBarrier_eq]
     refine List.ext_getElem (by simp [Circuit.code]) fun u hu _ => ?_
-    simp only [Circuit.code, List.length_map, List.length_range, List.length_ofFn] at hu
-    cases h : C.outputs ⟨u, hu⟩ <;>
-      simp [Circuit.code, List.getD_eq_getElem?_getD, hu, h, Fin.is_lt]
+    simp only [Circuit.code, List.length_map, List.length_zipIdx, List.length_ofFn] at hu
+    cases h : C.outputs ⟨u, hu⟩ <;> simp [Circuit.code, h, Fin.is_lt]
 
 /-- On the serialized code `C.code` of any typed De Morgan circuit, `gmwCodePartyOpenWires` agrees
 exactly with `gmwPartyOpenWires` for every party `i : Fin n`. -/
@@ -499,25 +468,24 @@ or gate tags). -/
     (cons' (hmB.prod (const (AuthGMWWireOp.gate (.const false)))) hbarMid)
     (cons' (hzbB.prod (computable_wireOp_xor n (binary_add' hmB hmB) (binary_add' hmB hmB)))
       (const []))
-  have hgatesP : ComputableInPolyTime (fun p : γ × ℕ => (code p.1).1)
-      (encProd encIn encUnary) (encList Boolean.encGate) := hcode.fst'.comp hfst
-  have houtBaseB : ComputableInPolyTime (fun p : γ × ℕ => gmwCodeOutBase n (wIn p.1) (code p.1))
-      (encProd encIn encUnary) encNat :=
-    (unary_to_binary.comp (computableInPolyTime_gmwCodeOutBase n hwIn hcode)).comp hfst
-  have houtsP : ComputableInPolyTime (fun p : γ × ℕ => (code p.1).2)
-      (encProd encIn encUnary) (encList encNat) := hcode.snd'.comp hfst
-  have hzbP : ComputableInPolyTime (fun p : γ × ℕ => 2 * (n * wIn p.1) + 1)
-      (encProd encIn encUnary) encNat := hzbB.comp hfst
+  have hzipU {α : Type} (enc : α ↪ List Bool) :
+      ComputableInPolyTime (fun p : γ × (α × ℕ) => p.2.2)
+        (encProd encIn (encProd enc encUnary)) encNat :=
+    unary_to_binary.comp (snd encIn _).snd'
   refine listAppend' (listAppend' (listAppend' hin hbar) ?_) ?_
-  · exact flatMapWithInput (range.comp (length_list' hcode.fst')) <|
-      computable_codeGateLine n hmP
-        (binary_add' (binary_add' (binary_mul' (const 2) hmP) (const 2))
-          (binary_mul' (const 3) hsndB))
-        (listGetDWithInput hgatesP hsnd (.const false, []))
-  · exact listTabulate (length_list' hcode.snd') <|
-      (binary_add' houtBaseB hsndB).prod
+  · have hmG := hmB.comp (fst encIn (encProd Boolean.encGate encUnary))
+    exact flatMapWithInput ((zipIdx _).comp hcode.fst') <|
+      computable_codeGateLine n hmG
+        (binary_add' (binary_add' (binary_mul' (const 2) hmG) (const 2))
+          (binary_mul' (const 3) (hzipU _)))
+        (snd encIn _).fst'
+  · have hfstO := fst encIn (encProd encNat encUnary)
+    have houtBase := (unary_to_binary.comp
+      (computableInPolyTime_gmwCodeOutBase n hwIn hcode)).comp hfstO
+    exact mapWithInput ((zipIdx _).comp hcode.snd') <|
+      (binary_add' houtBase (hzipU _)).prod
         (computable_wireOp_xor n
-          (computable_rawWireId hmP (listGetDWithInput houtsP hsnd 0)) hzbP)
+          (computable_rawWireId (hmB.comp hfstO) (snd encIn _).fst') (hzbB.comp hfstO))
 
 /-- Compiling `gmwCodePartyOpenWires n` from a unary input width, a `Boolean.encCode` circuit code,
 and a unary `Fin n` party index is polynomial-time, outputting framed binary `encNat` wire IDs. -/
@@ -567,22 +535,6 @@ theorem computableInPolyTime_gmwCircuitFamily_wOut (n : ℕ) [NeZero n]
     (hC : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode) :
     ComputableInPolyTime wOut encUnary encNat :=
   unary_to_binary.comp (computable_wOut_of_code n hC)
-
-/-- The gate count `κ ↦ (C κ).size` of a polynomial-time uniform circuit family is computable in
-polynomial time from unary `κ` to unary `encUnary`. -/
-theorem computableInPolyTime_gmwCircuitFamily_size_unary {n : ℕ} {wIn wOut : ℕ → ℕ}
-    {C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ)}
-    (hC : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode) :
-    ComputableInPolyTime (fun κ => (C κ).size) encUnary encUnary :=
-  (length_list' hC.fst').of_enc_eq fun κ => congrArg encUnary (Circuit.length_code_fst (C κ)).symm
-
-/-- The gate count `κ ↦ (C κ).size` of a polynomial-time uniform circuit family is computable in
-polynomial time from unary `κ` to binary `encNat`. -/
-theorem computableInPolyTime_gmwCircuitFamily_size {n : ℕ} {wIn wOut : ℕ → ℕ}
-    {C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ)}
-    (hC : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode) :
-    ComputableInPolyTime (fun κ => (C κ).size) encUnary encNat :=
-  unary_to_binary.comp (computableInPolyTime_gmwCircuitFamily_size_unary hC)
 
 /-- The wire-ID capacity schedule `gmwCircuitFamilyCap n wIn wOut C` is computable in polynomial
 time from unary `κ` to unary `encUnary` whenever `wIn` is unary-to-unary and `κ ↦ (C κ).code` is
