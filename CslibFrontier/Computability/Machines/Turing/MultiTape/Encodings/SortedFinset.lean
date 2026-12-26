@@ -35,8 +35,7 @@ and framed with `encList`.
 
 ## Main results
 
-* `Turing.MultiTapeTM.mem_sortedFinsetList`, `Turing.MultiTapeTM.encSortedFinset_apply`: membership
-  and unfolding lemmas for the canonical listing and encoding.
+* `Turing.MultiTapeTM.mem_sortedFinsetList`: membership lemma for the canonical listing.
 * `Turing.MultiTapeTM.length_encSortedFinset`, `Turing.MultiTapeTM.length_encSortedFinset_empty`,
   `Turing.MultiTapeTM.length_encSortedFinset_subset`,
   `Turing.MultiTapeTM.length_encSortedFinset_union_le`,
@@ -92,15 +91,14 @@ private theorem sortedFinsetList_ofList {α : Type} [DecidableEq α] (enc : α �
 
 /-- Canonical binary encoding of `Finset α` via `encList enc` on `sortedFinsetList enc s`
 (lexicographically sorted by `enc`, duplicate-free). -/
-@[expose] def encSortedFinset {α : Type} [DecidableEq α] (enc : α ↪ List Bool) :
+@[expose] def encSortedFinset {α : Type} (enc : α ↪ List Bool) :
     Finset α ↪ List Bool where
   toFun s := encList enc (sortedFinsetList enc s)
-  inj' s₁ s₂ h := by
-    have hlist := congrArg List.toFinset ((encList enc).injective h)
-    rwa [sortedFinsetList_toFinset, sortedFinsetList_toFinset] at hlist
+  inj' s₁ s₂ h := Finset.ext fun a => by
+    rw [← mem_sortedFinsetList enc s₁, ← mem_sortedFinsetList enc s₂, (encList enc).injective h]
 
 /-- Unfolding lemma for `encSortedFinset`. -/
-@[simp] theorem encSortedFinset_apply {α : Type} [DecidableEq α] (enc : α ↪ List Bool)
+@[simp] theorem encSortedFinset_apply {α : Type} (enc : α ↪ List Bool)
     (s : Finset α) : encSortedFinset enc s = encList enc (sortedFinsetList enc s) := rfl
 
 @[local fun_prop] private theorem computable_enc_toBits {α γ : Type} {encIn : γ ↪ List Bool}
@@ -119,7 +117,7 @@ private theorem computable_encWordLe {α γ : Type} {encIn : γ ↪ List Bool}
 
 /-- Reading the canonical sorted listing of an `encSortedFinset`-encoded set is the identity on wire
 bits and hence polynomial time. -/
-@[fun_prop] theorem computable_sortedFinset_sort {α γ : Type} [DecidableEq α]
+@[fun_prop] theorem computable_sortedFinset_sort {α γ : Type}
     {encIn : γ ↪ List Bool} {enc : α ↪ List Bool} {s : γ → Finset α}
     (hs : ComputableInPolyTime s encIn (encSortedFinset enc)) :
     ComputableInPolyTime (fun x => sortedFinsetList enc (s x)) encIn (encList enc) :=
@@ -150,7 +148,7 @@ and converts to a `Finset`. -/
     (computable_sortedFinset_ofList (Decoder.list D).computableInPolyTime).exists_degree
 
 /-- Exact encoded bit length of `encSortedFinset enc s`. -/
-theorem length_encSortedFinset {α : Type} [DecidableEq α] (enc : α ↪ List Bool) (s : Finset α) :
+theorem length_encSortedFinset {α : Type} (enc : α ↪ List Bool) (s : Finset α) :
     (encSortedFinset enc s).length = ∑ x ∈ s, (2 * (enc x).length + 1) := by
   let _ : LinearOrder α := LinearOrder.lift' enc enc.injective
   rw [encSortedFinset_apply, Cslib.Encoding.length_encList,
@@ -159,12 +157,12 @@ theorem length_encSortedFinset {α : Type} [DecidableEq α] (enc : α ↪ List B
     sortedFinsetList, Finset.length_sort]
 
 /-- The empty `Finset` encodes to the empty bit string. -/
-theorem length_encSortedFinset_empty {α : Type} [DecidableEq α] (enc : α ↪ List Bool) :
+theorem length_encSortedFinset_empty {α : Type} (enc : α ↪ List Bool) :
     (encSortedFinset enc ∅).length = 0 := by
   simp only [length_encSortedFinset, Finset.sum_empty]
 
 /-- Subset monotonicity for `encSortedFinset` encoded length. -/
-theorem length_encSortedFinset_subset {α : Type} [DecidableEq α] (enc : α ↪ List Bool)
+theorem length_encSortedFinset_subset {α : Type} (enc : α ↪ List Bool)
     {s t : Finset α} (h : s ⊆ t) :
     (encSortedFinset enc s).length ≤ (encSortedFinset enc t).length := by
   rw [length_encSortedFinset, length_encSortedFinset]
@@ -192,7 +190,7 @@ theorem length_encSortedFinset_insert_le {α : Type} [DecidableEq α] (enc : α 
   · rw [Finset.sum_insert ha, Nat.add_comm]
 
 /-- Image along a non-expanding map does not increase `encSortedFinset` encoded length. -/
-theorem length_encSortedFinset_image_le {α β : Type} [DecidableEq α] [DecidableEq β]
+theorem length_encSortedFinset_image_le {α β : Type} [DecidableEq β]
     (encA : α ↪ List Bool) (encB : β ↪ List Bool) {f : α → β}
     (hf : ∀ a, (encB (f a)).length ≤ (encA a).length) (s : Finset α) :
     (encSortedFinset encB (s.image f)).length ≤ (encSortedFinset encA s).length := by
@@ -243,20 +241,21 @@ theorem length_encSortedFinset_biUnion_le {ι α : Type} [DecidableEq α] (enc :
 
 /-- Filtering a computed `encSortedFinset` by a polynomial-time captured predicate is polynomial
 time. -/
-theorem computable_sortedFinset_filter {α γ : Type} [DecidableEq α]
+theorem computable_sortedFinset_filter {α γ : Type}
     {encIn : γ ↪ List Bool} {enc : α ↪ List Bool} {s : γ → Finset α}
     {p : γ → α → Bool}
     (hs : ComputableInPolyTime s encIn (encSortedFinset enc))
     (hp : ComputableInPolyTime (fun q : γ × α => p q.1 q.2) (encProd encIn enc) encBool) :
     ComputableInPolyTime (fun x => (s x).filter fun a => p x a = true)
       encIn (encSortedFinset enc) :=
+  letI : LinearOrder α := LinearOrder.lift' enc enc.injective
   (computable_sortedFinset_ofList
     (ComputableInPolyTime.filterWithInput (computable_sortedFinset_sort hs) hp)).of_enc_eq fun x =>
     congrArg (encSortedFinset enc) <| Finset.ext fun a => by
       simp only [List.mem_toFinset, List.mem_filter, mem_sortedFinsetList, Finset.mem_filter]
 
 /-- Image of a computed `encSortedFinset` under a polynomial-time map is polynomial time. -/
-theorem computable_sortedFinset_image {α β γ : Type} [DecidableEq α] [DecidableEq β]
+theorem computable_sortedFinset_image {α β γ : Type} [DecidableEq β]
     {encIn : γ ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {s : γ → Finset α} {f : γ → α → β}
     (hs : ComputableInPolyTime s encIn (encSortedFinset encA))
