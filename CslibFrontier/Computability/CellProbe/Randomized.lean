@@ -10,8 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.CellProbe.Scheme
 public import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
+public import Mathlib.Basic.Real.Basic
+public import Mathlib.Geometry.Convex.ConvexSpace.Defs
 import CslibFrontier.Computability.RandomizedCost
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.Minimax.Pareto
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
@@ -97,6 +100,10 @@ oblivious sequence distribution `hardDist`:
   random-initial-memory / coin-free-step specialization producing a time-invariant deterministic
   `CellProbe.Scheme` without needing `opsAlphabet` or `horizon` (where randomness lives only in
   `init` and operations observe it only by probing cells).
+* `Cslib.CellProbe.IndexedScheme.exists_expectedSeqProbes_saddle`: expected-cost Yao minimax
+  saddle theorem for finitely supported mixtures of zero-error deterministic `IndexedScheme`s over
+  a finite nonempty operation-sequence workload, proved via finite Pareto bases without a uniform
+  probe bound.
 
 ## References
 
@@ -1014,6 +1021,63 @@ theorem exists_det_scheme_le_expectedSeqProbes
 end Scheme
 
 end Randomized
+
+/-! ### Expected-cost Yao minimax for mixtures of deterministic `IndexedScheme`s -/
+
+section ExpectedMinimax
+
+variable {Op : Type u} {Result : Op → Type} {cells w : ℕ}
+
+/-- **Expected-cost Yao minimax saddle for mixtures of deterministic `IndexedScheme`s** on a
+finite nonempty workload `workload`: given any correctness domain `correctSeqs` and specification
+`Good` admitting at least one zero-error `IndexedScheme`, there exist a saddle value `v : ℝ`, a
+finitely supported mixture `μ` of correct `IndexedScheme`s, and a workload distribution `ν`
+supported on `workload` such that `μ` incurs expected probe count at most `v` on every
+`ops ∈ workload`, while every correct `IndexedScheme` incurs expected probe count at least `v`
+under `ν`. -/
+theorem IndexedScheme.exists_expectedSeqProbes_saddle
+    (workload : Finset (List Op)) (hW : workload.Nonempty)
+    (correctSeqs : Set (List Op))
+    (Good : List Op → List (Sigma Result) → Prop)
+    (hGood : ∃ D : IndexedScheme Op Result cells w,
+      ∀ ops ∈ correctSeqs, Good ops (D.runSeq ops).1) :
+    ∃ (v : ℝ)
+      (μ : Convexity.StdSimplex ℝ (IndexedScheme Op Result cells w))
+      (ν : Convexity.StdSimplex ℝ (List Op)),
+      (∀ D ∈ μ.weights.support, ∀ ops ∈ correctSeqs, Good ops (D.runSeq ops).1) ∧
+      (∀ ops ∈ ν.weights.support, ops ∈ workload) ∧
+      (∀ ops ∈ workload,
+        (μ.weights.sum fun D p => p * (D.seqProbes ops : ℝ)) ≤ v) ∧
+      (∀ D : IndexedScheme Op Result cells w,
+        (∀ ops ∈ correctSeqs, Good ops (D.runSeq ops).1) →
+        v ≤ ν.weights.sum fun ops q => q * (D.seqProbes ops : ℝ)) := by
+  have : Nonempty {D : IndexedScheme Op Result cells w //
+      ∀ ops ∈ correctSeqs, Good ops (D.runSeq ops).1} :=
+    ⟨⟨hGood.choose, hGood.choose_spec⟩⟩
+  have : Nonempty {ops : List Op // ops ∈ workload} := hW.to_subtype
+  obtain ⟨v, μ₀, ν₀, hupper, hlower⟩ := Probability.exists_expectedCost_saddle (K := ℝ)
+    (A := {D : IndexedScheme Op Result cells w //
+      ∀ ops ∈ correctSeqs, Good ops (D.runSeq ops).1})
+    (X := {ops : List Op // ops ∈ workload})
+    fun D ops => D.val.seqProbes ops.val
+  refine ⟨v, Convexity.StdSimplex.map Subtype.val μ₀,
+    Convexity.StdSimplex.map Subtype.val ν₀, ?_, ?_, ?_, ?_⟩
+  · intro _ hD
+    obtain ⟨D, _, rfl⟩ := Convexity.StdSimplex.exists_of_mem_support_map hD
+    exact D.property
+  · intro _ hops
+    obtain ⟨ops, _, rfl⟩ := Convexity.StdSimplex.exists_of_mem_support_map hops
+    exact ops.property
+  · intro ops hops
+    rw [Convexity.StdSimplex.weights_map,
+      Finsupp.sum_mapDomain_index (fun _ => zero_mul _) fun _ _ _ => add_mul _ _ _]
+    exact hupper ⟨ops, hops⟩
+  · intro D hD
+    rw [Convexity.StdSimplex.weights_map,
+      Finsupp.sum_mapDomain_index (fun _ => zero_mul _) fun _ _ _ => add_mul _ _ _]
+    exact hlower ⟨D, hD⟩
+
+end ExpectedMinimax
 
 /-! ### Operation-homomorphism pullbacks -/
 

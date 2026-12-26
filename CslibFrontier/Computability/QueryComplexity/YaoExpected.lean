@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.QueryComplexity.Randomized.DistributionalCost
-import CslibFrontier.Computability.DecisionTree.Prune
-import CslibFrontier.Probability.Minimax.Value
+import CslibFrontier.Probability.Minimax.Pareto
 
 /-!
 # Expected-cost Yao minimax principle
@@ -23,9 +22,10 @@ page 216 / PDF 232. Its randomized cost is expected executed queries, not bounde
 `exists_optimal_expectedCost` supplies an optimal algorithm and a hard distribution, and
 `exists_computes_distributionalCost_eq` supplies an optimal deterministic tree for each input law.
 
-The private finite game has attainable bounded cost profiles as rows. It does not enumerate
-output labels or require a finite output type. Repeated-query pruning makes these rows cofinal
-under pointwise domination among all correct deterministic trees.
+The proof applies the model-independent finite-Pareto-basis minimax theorem
+(`Cslib.Probability.exists_expectedCost_saddle`, `Cslib.Probability.exists_min_expectedCost`)
+directly to the subtype of everywhere-correct deterministic trees. It does not enumerate output
+labels, require a finite output type, or impose a uniform cost bound.
 
 ## Main definitions
 
@@ -49,7 +49,7 @@ public section
 
 namespace Cslib
 
-open Convexity Finset
+open Convexity
 
 namespace QueryComplexity
 
@@ -63,12 +63,17 @@ noncomputable def distributionalExpectedComplexity [Finite ι]
     (ν : StdSimplex ℝ (ι → Bool)) (f : (ι → Bool) → β) : ℝ :=
   sInf {c | ∃ t : DecisionTree ι β, t.Computes f ∧ t.distributionalCost ν ≤ c}
 
-private theorem distributionalExpectedComplexity_nonempty [Finite ι]
-    (ν : StdSimplex ℝ (ι → Bool)) (f : (ι → Bool) → β) :
-    {c | ∃ t : DecisionTree ι β, t.Computes f ∧ t.distributionalCost ν ≤ c}.Nonempty := by
+private theorem nonempty_computes [Finite ι] (f : (ι → Bool) → β) :
+    Nonempty {t : DecisionTree ι β // t.Computes f} := by
   let := Fintype.ofFinite ι
   obtain ⟨t, ht, _⟩ := DecisionTree.exists_computes f
-  exact ⟨t.distributionalCost ν, t, ht, le_rfl⟩
+  exact ⟨⟨t, ht⟩⟩
+
+private theorem distributionalExpectedComplexity_nonempty [Finite ι]
+    (ν : StdSimplex ℝ (ι → Bool)) (f : (ι → Bool) → β) :
+    {c | ∃ t : DecisionTree ι β, t.Computes f ∧ t.distributionalCost ν ≤ c}.Nonempty :=
+  let ⟨⟨t, ht⟩⟩ := nonempty_computes f
+  ⟨t.distributionalCost ν, t, ht, le_rfl⟩
 
 /-- Any everywhere-correct deterministic tree bounds the distributional optimum. -/
 theorem distributionalExpectedComplexity_le [Finite ι]
@@ -85,102 +90,17 @@ theorem le_distributionalExpectedComplexity [Finite ι]
   le_csInf (distributionalExpectedComplexity_nonempty ν f)
     fun _ ⟨t, ht, h⟩ => (hc t ht).trans h
 
-section Profiles
-
-variable {ι β : Type*} [Fintype ι]
-
-/-- Finite action encoding used only by the minimax proof. A profile is bounded; its witness
-need not have bounded structural depth. -/
-private def CostProfile (f : (ι → Bool) → β) :=
-  {p : (ι → Bool) → Fin (Fintype.card ι + 1) //
-    ∃ t : DecisionTree ι β, t.Computes f ∧ ∀ x, t.cost x = (p x).val}
-
-open Classical in
-private noncomputable instance costProfileFintype (f : (ι → Bool) → β) :
-    Fintype (CostProfile f) :=
-  Subtype.fintype _
-
-private theorem costProfile_nonempty (f : (ι → Bool) → β) :
-    Nonempty (CostProfile f) := by
-  classical
-  obtain ⟨t, ht, hd⟩ := DecisionTree.exists_computes f
-  exact ⟨⟨fun x => ⟨t.cost x, Nat.lt_succ_of_le ((t.cost_le_depth x).trans hd)⟩,
-    t, ht, fun _ => rfl⟩⟩
-
-private noncomputable def profileTree (f : (ι → Bool) → β) (p : CostProfile f) :
-    DecisionTree ι β :=
-  Classical.choose p.property
-
-private theorem profileTree_computes (f : (ι → Bool) → β) (p : CostProfile f) :
-    (profileTree f p).Computes f :=
-  (Classical.choose_spec p.property).1
-
-private theorem profileTree_cost (f : (ι → Bool) → β) (p : CostProfile f)
-    (x : ι → Bool) : (profileTree f p).cost x = (p.val x).val :=
-  (Classical.choose_spec p.property).2 x
-
-/-- Every correct deterministic tree is pointwise dominated by a finite game action. -/
-private theorem exists_costProfile_le (f : (ι → Bool) → β) (t : DecisionTree ι β)
-    (ht : t.Computes f) : ∃ p : CostProfile f, ∀ x, (p.val x).val ≤ t.cost x := by
-  classical
-  let s := t.prune BitString.PartialAssignment.empty
-  exact ⟨⟨fun x => ⟨s.cost x,
-      Nat.lt_succ_of_le ((s.cost_le_depth x).trans t.depth_prune_empty_le_card)⟩,
-    s, fun x => (DecisionTree.eval_prune_empty t x).trans (ht x), fun _ => rfl⟩,
-    t.cost_prune_empty_le⟩
-
-end Profiles
-
-private theorem exists_min_distributionalCost [Finite ι] (ν : StdSimplex ℝ (ι → Bool))
-    (f : (ι → Bool) → β) : ∃ t : DecisionTree ι β, t.Computes f ∧
-      ∀ s : DecisionTree ι β, s.Computes f → t.distributionalCost ν ≤ s.distributionalCost ν := by
-  classical
-  let := Fintype.ofFinite ι
-  have := costProfile_nonempty f
-  obtain ⟨p, hp⟩ :=
-    Finite.exists_min (fun p : CostProfile f => (profileTree f p).distributionalCost ν)
-  exact ⟨profileTree f p, profileTree_computes f p, fun t ht =>
-    let ⟨q, hq⟩ := exists_costProfile_le f t ht
-    (hp q).trans (DecisionTree.distributionalCost_mono
-      (fun x => (profileTree_cost f q x).trans_le (hq x)) ν)⟩
-
-/-- Finite-game saddle witnesses obtained from the bounded cost profiles. -/
-private theorem exists_expectedCost_saddle_finite [Finite ι] (f : (ι → Bool) → β) :
-    ∃ (v : ℝ) (μ : RandomizedDecisionTree ι β) (ν : StdSimplex ℝ (ι → Bool)),
-      μ.Computes 0 f ∧ (∀ x, μ.expectedCost x ≤ v) ∧
-        ∀ t : DecisionTree ι β, t.Computes f → v ≤ t.distributionalCost ν := by
-  classical
-  let := Fintype.ofFinite ι
-  have := costProfile_nonempty f
-  obtain ⟨v, ⟨p, hp⟩, q, hq⟩ := Probability.exists_isMinimaxValue
-    fun (p : CostProfile f) (x : ι → Bool) => ((p.val x).val : ℝ)
-  refine ⟨v, StdSimplex.map (profileTree f) p, q, ?_, ?_, ?_⟩
-  · refine RandomizedDecisionTree.computes_zero_iff.mpr fun t ht => ?_
-    obtain ⟨a, _, rfl⟩ := Finset.mem_image.mp
-      (Finsupp.mapDomain_support (by simpa only [StdSimplex.weights_map] using ht))
-    exact profileTree_computes f a
-  · intro x
-    calc RandomizedDecisionTree.expectedCost (p.map (profileTree f)) x
-        = ∑ a, p.weights a * ((profileTree f a).cost x : ℝ) := by
-          rw [RandomizedDecisionTree.expectedCost_map, Finsupp.sum_fintype _ _ fun _ => zero_mul _]
-      _ = ∑ a, p.weights a * ((a.val x).val : ℝ) := by simp only [profileTree_cost]
-      _ ≤ v := hp x
-  · intro t ht
-    obtain ⟨a, ha⟩ := exists_costProfile_le f t ht
-    rw [DecisionTree.distributionalCost_eq_sum, Finsupp.sum_fintype _ _ fun _ => zero_mul _]
-    calc
-      v ≤ ∑ x, q.weights x * ((a.val x).val : ℝ) := hq a
-      _ ≤ ∑ x, q.weights x * (t.cost x : ℝ) :=
-        Finset.sum_le_sum fun x _ =>
-          mul_le_mul_of_nonneg_left (Nat.cast_le.mpr (ha x)) (q.weights_nonneg x)
-
 /-- Each input distribution has a correct deterministic tree attaining its optimum. -/
 theorem exists_computes_distributionalCost_eq [Finite ι]
     (ν : StdSimplex ℝ (ι → Bool)) (f : (ι → Bool) → β) :
     ∃ t : DecisionTree ι β, t.Computes f ∧
       t.distributionalCost ν = distributionalExpectedComplexity ν f := by
-  obtain ⟨t, ht, hmin⟩ := exists_min_distributionalCost ν f
-  exact ⟨t, ht, le_antisymm (le_distributionalExpectedComplexity hmin)
+  have := nonempty_computes f
+  obtain ⟨⟨t, ht⟩, hmin⟩ := Probability.exists_min_expectedCost
+    (A := {t : DecisionTree ι β // t.Computes f}) (fun s x => s.val.cost x) ν
+  exact ⟨t, ht, le_antisymm
+    (le_distributionalExpectedComplexity fun s hs => by
+      simpa only [DecisionTree.distributionalCost_eq_sum] using hmin ⟨s, hs⟩)
     (distributionalExpectedComplexity_le ht le_rfl)⟩
 
 /-- **Expected-cost Yao witnesses** at the numerical zero-error complexity: an optimal
@@ -190,7 +110,18 @@ theorem exists_optimal_expectedCost [Finite ι] (f : (ι → Bool) → β) :
       μ.Computes 0 f ∧ (∀ x, μ.expectedCost x ≤ zeroErrorComplexity f) ∧
         ∀ t : DecisionTree ι β, t.Computes f →
           zeroErrorComplexity f ≤ t.distributionalCost ν := by
-  obtain ⟨v, μ, ν, hμ, hupper, hlower⟩ := exists_expectedCost_saddle_finite f
+  have := nonempty_computes f
+  obtain ⟨v, μ₀, ν, hupper₀, hlower₀⟩ := Probability.exists_expectedCost_saddle (K := ℝ)
+    (A := {t : DecisionTree ι β // t.Computes f}) (fun s x => s.val.cost x)
+  let μ : RandomizedDecisionTree ι β := StdSimplex.map Subtype.val μ₀
+  have hμ : μ.Computes 0 f :=
+    RandomizedDecisionTree.computes_zero_iff.mpr fun _ ht =>
+      let ⟨a, _, ha⟩ := StdSimplex.exists_of_mem_support_map ht
+      ha ▸ a.property
+  have hupper : ∀ x, μ.expectedCost x ≤ v := fun x => by
+    simpa only [μ, RandomizedDecisionTree.expectedCost_map] using hupper₀ x
+  have hlower : ∀ t : DecisionTree ι β, t.Computes f → v ≤ t.distributionalCost ν :=
+    fun t ht => by simpa only [DecisionTree.distributionalCost_eq_sum] using hlower₀ ⟨t, ht⟩
   have hv : zeroErrorComplexity f = v := le_antisymm (zeroErrorComplexity_le hμ hupper) <|
     le_zeroErrorComplexity fun η c hη hc =>
       let ⟨t, ht, hcost⟩ := hη.exists_distributionalCost_le ν hc
