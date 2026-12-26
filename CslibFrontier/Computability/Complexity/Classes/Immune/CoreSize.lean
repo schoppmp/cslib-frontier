@@ -27,13 +27,13 @@ import CslibFrontier.Tactic.PolyTime
 # Complexity core sizes and exponential-density cores
 
 This module provides an independent native formulation of census functions, exponential lower
-density, `P`-incompressibility, exponential-density polynomial complexity cores for `≤_m^p`-hard
-problems for `E` and `EXP`, `E`-decidable exponentially dense cores for `E`-complete and
-`EXP`-complete problems, and the infinite-complement contrast with `P`-bi-immune problems in `E`,
-in the library's binary `MultiTapeTM` / arbitrary-encoding (`enc : α ↪ List Bool`) model. The
-constructions and results are inspired by themes from [Juedes and Lutz][JuedesLutz1995],
-[Berman][Berman1976], [Berman][Berman1977], [Balcázar and Schöning][BalcazarSchoening1985], and
-[Orponen and Schöning][OrponenSchoening1986].
+density, `P`-incompressibility, exponential-density complexity cores for `P` (and polynomial
+complexity cores) for `≤_m^p`-hard problems for `E` and `EXP`, `E`-decidable exponentially
+dense cores for `E`-complete and `EXP`-complete problems, and the infinite-complement contrast
+with `P`-bi-immune problems in `E`, in the library's binary `MultiTapeTM` / arbitrary-encoding
+(`enc : α ↪ List Bool`) model. The constructions and results are inspired by themes from
+[Juedes and Lutz][JuedesLutz1995], [Berman][Berman1976], [Berman][Berman1977],
+[Balcázar and Schöning][BalcazarSchoening1985], and [Orponen and Schöning][OrponenSchoening1986].
 
 Material formal-setting differences from classical paper accounts:
 
@@ -95,11 +95,12 @@ a second course-of-values pass over `List Bool` flips the membership bit of `wor
   under polynomial-time reductions.
 * `Cslib.Complexity.exists_mem_E_isBiImmune_isPIncompressible`: `E` contains a `P`-bi-immune,
   `P`-incompressible language.
-* `Cslib.Complexity.PolyTimeHard.exists_isExpDense_isPolyTimeCore_E`,
-  `Cslib.Complexity.PolyTimeHard.exists_isExpDense_isPolyTimeCore_EXP`,
+* `Cslib.Complexity.PolyTimeHard.exists_isExpDense_isComplexityCore_P_E`,
+  `Cslib.Complexity.PolyTimeHard.exists_isExpDense_isComplexityCore_P_EXP`,
   `Cslib.Complexity.PolyTimeHard.notMem_APT_of_E`,
-  `Cslib.Complexity.PolyTimeHard.notMem_APT_of_EXP`: exponentially dense polynomial complexity
-  cores (and `∉ APT`) for every `≤_m^p`-hard problem for `E` or `EXP` under any encoding.
+  `Cslib.Complexity.PolyTimeHard.notMem_APT_of_EXP`: exponentially dense complexity cores
+  for `P` (hence polynomial complexity cores, and `∉ APT`) for every `≤_m^p`-hard problem for
+  `E` or `EXP` under any encoding.
 * `Cslib.Complexity.PolyTimeComplete.exists_mem_E_isExpDense_isPolyTimeCore_E`,
   `Cslib.Complexity.PolyTimeComplete.exists_mem_E_isExpDense_isPolyTimeCore_EXP`,
   `Cslib.Complexity.BoundedHalting.exists_mem_E_isExpDense_isPolyTimeCore`: `E`-decidable
@@ -347,8 +348,7 @@ private def bit (n : ℕ) : Bool := bitStep (bitTable n)
 /-- **A `P`-bi-immune, `P`-incompressible language in `E`.** -/
 def language : Set (List Bool) := {w | bit (index w) = true}
 
-/-- Stage `0` has no eligible requirement, so the empty word lies outside `language`. -/
-theorem empty_notMem_language : [] ∉ language := by
+private example : [] ∉ language := by
   have h0 : index [] = 0 := by decide
   have ha : act 0 = 0 := Nat.eq_zero_of_le_zero (PriorityDiagonal.act_le ready 0)
   simp [language, h0, bit, bitStep, bitTable, length_courseOfValues, ha]
@@ -502,29 +502,33 @@ section CoreSizes
 variable {α : Type} {encA : α ↪ List Bool} {A : Set α}
 
 /-- **Exponential-density complexity cores for `E`-hard problems** (after [JuedesLutz1995]): every
-`≤_m^p`-hard problem for `E` under any encoding `encA` has an exponentially dense polynomial
-complexity core. -/
-theorem PolyTimeHard.exists_isExpDense_isPolyTimeCore_E (hA : PolyTimeHard @E encA A) :
-    ∃ X : Set α, IsExpDense encA X ∧ IsPolyTimeCore encA A X := by
+`≤_m^p`-hard problem for `E` under any encoding `encA` has an exponentially dense complexity core
+for `P` (which is in particular a polynomial complexity core via
+`IsComplexityCore.isPolyTimeCore`; using `IsComplexityCore` avoids vacuity when `A` is
+undecidable). -/
+theorem PolyTimeHard.exists_isExpDense_isComplexityCore_P_E (hA : PolyTimeHard @E encA A) :
+    ∃ X : Set α, IsExpDense encA X ∧ IsComplexityCore (P encA) A X := by
   obtain ⟨r, hr, hred⟩ := hA encBits Incompressible.language Incompressible.language_mem_E
   obtain ⟨U, hUc, hinj⟩ := Incompressible.isPIncompressible_language.exists_cofinite_injOn hr hred
   have hcoreH : IsComplexityCore (P encBits) Incompressible.language U :=
     ((isBiImmune_iff_isComplexityCore_univ.mp Incompressible.isBiImmune_language).2.2).subset
       (Set.subset_univ U)
   exact ⟨r '' U, IsExpDense.of_injOn_cofinite hr hUc hinj,
-    (hcoreH.image_of_polyTimeReducible hr hred).isPolyTimeCore⟩
+    hcoreH.image_of_polyTimeReducible hr hred⟩
 
 /-- **Exponential-density complexity cores for `EXP`-hard problems** (after [JuedesLutz1995]):
 every `≤_m^p`-hard problem for `EXP` under any encoding `encA` has an exponentially dense
-polynomial complexity core. -/
-theorem PolyTimeHard.exists_isExpDense_isPolyTimeCore_EXP (hA : PolyTimeHard @EXP encA A) :
-    ∃ X : Set α, IsExpDense encA X ∧ IsPolyTimeCore encA A X :=
-  PolyTimeHard.exists_isExpDense_isPolyTimeCore_E fun _ enc B hB => hA enc B (E_subset_EXP hB)
+complexity core for `P` (hence a polynomial complexity core via
+`IsComplexityCore.isPolyTimeCore`). -/
+theorem PolyTimeHard.exists_isExpDense_isComplexityCore_P_EXP (hA : PolyTimeHard @EXP encA A) :
+    ∃ X : Set α, IsExpDense encA X ∧ IsComplexityCore (P encA) A X :=
+  PolyTimeHard.exists_isExpDense_isComplexityCore_P_E fun _ enc B hB =>
+    hA enc B (E_subset_EXP hB)
 
 /-- **No `≤_m^p`-hard problem for `E` lies in `APT`.** -/
 theorem PolyTimeHard.notMem_APT_of_E (hA : PolyTimeHard @E encA A) : A ∉ APT encA := fun hAPT =>
-  let ⟨_, hdense, hcore⟩ := hA.exists_isExpDense_isPolyTimeCore_E
-  hdense.notMem_SPARSE (hcore.mem_SPARSE_of_mem_APT hAPT)
+  let ⟨_, hdense, hcore⟩ := hA.exists_isExpDense_isComplexityCore_P_E
+  hdense.notMem_SPARSE (hcore.isPolyTimeCore.mem_SPARSE_of_mem_APT hAPT)
 
 /-- **No `≤_m^p`-hard problem for `EXP` lies in `APT`.** -/
 theorem PolyTimeHard.notMem_APT_of_EXP (hA : PolyTimeHard @EXP encA A) : A ∉ APT encA :=

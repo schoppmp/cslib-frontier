@@ -345,15 +345,14 @@ end CoreDensity
 section CoreSize
 
 /-- Concrete positive, negative, and boundary witnesses for `census`, `IsExpDense`, `collisionSet`,
-`IsPIncompressible`, and stage `0` of `Incompressible.language`. -/
+`IsPIncompressible`, and `Incompressible.language`. -/
 theorem coreSize_census_and_incompressible :
     (census encBits Set.univ 0 = 1 ∧ census encBits Set.univ 3 = 15) ∧
     (IsExpDense encBits Set.univ ∧ ¬ IsExpDense encBits ∅ ∧
       ¬ IsExpDense encBits {w : List Bool | ∀ b ∈ w, b = true}) ∧
     ([] ∉ collisionSet (fun _ => []) ∧ [false] ∈ collisionSet (fun _ => []) ∧
       ¬ IsPIncompressible ∅ ∧ ¬ IsPIncompressible Set.univ) ∧
-    ([] ∉ Incompressible.language ∧
-      Incompressible.language ∈ E encBits ∧
+    (Incompressible.language ∈ E encBits ∧
       IsBiImmune (P encBits) Incompressible.language ∧
       IsPIncompressible Incompressible.language) := by
   have hconst : ComputableInPolyTime (fun _ : List Bool => ([] : List Bool)) encBits encBits :=
@@ -377,8 +376,8 @@ theorem coreSize_census_and_incompressible :
     ⟨hno_empty, hhas_false,
       fun h => hcoll_inf (isPIncompressible_iff.mp h _ hconst fun _ _ _ => Iff.rfl),
       fun h => hcoll_inf (isPIncompressible_iff.mp h _ hconst fun _ _ _ => Iff.rfl)⟩,
-    ⟨Incompressible.empty_notMem_language, Incompressible.language_mem_E,
-      Incompressible.isBiImmune_language, Incompressible.isPIncompressible_language⟩⟩
+    ⟨Incompressible.language_mem_E, Incompressible.isBiImmune_language,
+      Incompressible.isPIncompressible_language⟩⟩
 
 /-- External `module`-mode client of exponential-density core lower bounds, `E`-decidable
 exponentially dense cores for `BoundedHalting`, `EXP`-hard and `EXP`-complete results, and the
@@ -391,14 +390,14 @@ theorem coreSize_client {α : Type} {encA : α ↪ List Bool} {A : Set α}
       ∃ X ∈ E encBits, IsExpDense encBits X ∧ IsPolyTimeCore encBits BoundedHalting X ∧
         (BoundedHalting ∩ Xᶜ).Infinite ∧ (BoundedHaltingᶜ ∩ Xᶜ).Infinite) ∧
     (A ∉ APT encA ∧
-      (∃ X, IsExpDense encA X ∧ IsPolyTimeCore encA A X) ∧
+      (∃ X, IsExpDense encA X ∧ IsComplexityCore (P encA) A X) ∧
       (∃ X ∈ E encA, IsExpDense encA X ∧ IsPolyTimeCore encA A X)) ∧
     ((B ∩ Yᶜ).Infinite ∧ (Bᶜ ∩ Yᶜ).Infinite) ∧
     (IsMaximalCore (P encBits) BiImmune.language Set.univ ∧ IsExpDense encBits Set.univ) := by
   obtain ⟨X, hXE, hXd, hXc⟩ := BoundedHalting.exists_mem_E_isExpDense_isPolyTimeCore
   obtain ⟨h1, h0⟩ := hXc.compl_infinite_of_polyTimeComplete_E BoundedHalting.polyTimeComplete_E
   exact ⟨⟨BoundedHalting.polyTimeComplete_E.2.notMem_APT_of_E, X, hXE, hXd, hXc, h1, h0⟩,
-    ⟨hhard.notMem_APT_of_EXP, hhard.exists_isExpDense_isPolyTimeCore_EXP,
+    ⟨hhard.notMem_APT_of_EXP, hhard.exists_isExpDense_isComplexityCore_P_EXP,
       hcomp.exists_mem_E_isExpDense_isPolyTimeCore_EXP⟩,
     hY.compl_infinite_of_polyTimeComplete_EXP hcompB,
     ⟨BiImmune.isBiImmune_language.isMaximalCore_univ, isExpDense_univ_encBits⟩⟩
